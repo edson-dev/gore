@@ -51,6 +51,7 @@ var depsRules = `
 	  internal/cpu,
 	  internal/goarch,
 	  internal/godebugs,
+	  internal/gore,
 	  internal/goexperiment,
 	  internal/goos,
 	  internal/goversion,

@@ -681,6 +681,16 @@ type (
 		Rhs    []Expr
 	}
 
+	// A PropagateStmt node represents a GORE propagation statement.
+	// Lhs does not include the propagation marker.
+	PropagateStmt struct {
+		Lhs       []Expr      // ordinary left-hand side expressions (excluding marker)
+		MarkerPos token.Pos   // position of propagation marker
+		TokPos    token.Pos   // position of Tok
+		Tok       token.Token // DEFINE or ASSIGN
+		Rhs       []Expr
+	}
+
 	// A GoStmt node represents a go statement.
 	GoStmt struct {
 		Go   token.Pos // position of "go" keyword
@@ -785,14 +795,20 @@ type (
 
 // Pos and End implementations for statement nodes.
 
-func (s *BadStmt) Pos() token.Pos        { return s.From }
-func (s *DeclStmt) Pos() token.Pos       { return s.Decl.Pos() }
-func (s *EmptyStmt) Pos() token.Pos      { return s.Semicolon }
-func (s *LabeledStmt) Pos() token.Pos    { return s.Label.Pos() }
-func (s *ExprStmt) Pos() token.Pos       { return s.X.Pos() }
-func (s *SendStmt) Pos() token.Pos       { return s.Chan.Pos() }
-func (s *IncDecStmt) Pos() token.Pos     { return s.X.Pos() }
-func (s *AssignStmt) Pos() token.Pos     { return s.Lhs[0].Pos() }
+func (s *BadStmt) Pos() token.Pos     { return s.From }
+func (s *DeclStmt) Pos() token.Pos    { return s.Decl.Pos() }
+func (s *EmptyStmt) Pos() token.Pos   { return s.Semicolon }
+func (s *LabeledStmt) Pos() token.Pos { return s.Label.Pos() }
+func (s *ExprStmt) Pos() token.Pos    { return s.X.Pos() }
+func (s *SendStmt) Pos() token.Pos    { return s.Chan.Pos() }
+func (s *IncDecStmt) Pos() token.Pos  { return s.X.Pos() }
+func (s *AssignStmt) Pos() token.Pos  { return s.Lhs[0].Pos() }
+func (s *PropagateStmt) Pos() token.Pos {
+	if len(s.Lhs) > 0 {
+		return s.Lhs[0].Pos()
+	}
+	return s.MarkerPos
+}
 func (s *GoStmt) Pos() token.Pos         { return s.Go }
 func (s *DeferStmt) Pos() token.Pos      { return s.Defer }
 func (s *ReturnStmt) Pos() token.Pos     { return s.Return }
@@ -822,8 +838,14 @@ func (s *IncDecStmt) End() token.Pos {
 	return s.TokPos + 2 /* len("++") */
 }
 func (s *AssignStmt) End() token.Pos { return s.Rhs[len(s.Rhs)-1].End() }
-func (s *GoStmt) End() token.Pos     { return s.Call.End() }
-func (s *DeferStmt) End() token.Pos  { return s.Call.End() }
+func (s *PropagateStmt) End() token.Pos {
+	if n := len(s.Rhs); n > 0 {
+		return s.Rhs[n-1].End()
+	}
+	return s.TokPos
+}
+func (s *GoStmt) End() token.Pos    { return s.Call.End() }
+func (s *DeferStmt) End() token.Pos { return s.Call.End() }
 func (s *ReturnStmt) End() token.Pos {
 	if n := len(s.Results); n > 0 {
 		return s.Results[n-1].End()
@@ -879,6 +901,7 @@ func (*ExprStmt) stmtNode()       {}
 func (*SendStmt) stmtNode()       {}
 func (*IncDecStmt) stmtNode()     {}
 func (*AssignStmt) stmtNode()     {}
+func (*PropagateStmt) stmtNode()  {}
 func (*GoStmt) stmtNode()         {}
 func (*DeferStmt) stmtNode()      {}
 func (*ReturnStmt) stmtNode()     {}

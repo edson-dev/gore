@@ -396,6 +396,14 @@ type (
 		simpleStmt
 	}
 
+	PropagateStmt struct {
+		Lhs    Expr // nil or ordinary left-hand side (excluding marker)
+		Marker Pos
+		Op     Operator // 0 means =, Def means :=
+		Rhs    Expr
+		simpleStmt
+	}
+
 	BranchStmt struct {
 		Tok   token // Break, Continue, Fallthrough, or Goto
 		Label *Name

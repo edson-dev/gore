@@ -8,6 +8,7 @@ package syntax
 
 import (
 	"fmt"
+	"internal/gore"
 	"io"
 	"strings"
 )
@@ -551,6 +552,13 @@ func (p *printer) printRawNode(n Node) {
 			p.print(blank, n.Op, _Assign, blank)
 			p.print(n.Rhs)
 		}
+
+	case *PropagateStmt:
+		if n.Lhs != nil {
+			p.print(n.Lhs, blank, _Comma, blank)
+		}
+		p.print(gore.TokenString, blank, n.Op, _Assign, blank)
+		p.print(n.Rhs)
 
 	case *CallStmt:
 		p.print(n.Tok, blank, n.Call)

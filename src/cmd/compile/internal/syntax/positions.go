@@ -88,6 +88,12 @@ func StartPos(n Node) Pos {
 		// case *DeclStmt:
 		case *AssignStmt:
 			m = n.Lhs
+		case *PropagateStmt:
+			if n.Lhs != nil {
+				m = n.Lhs
+				continue
+			}
+			return n.Marker
 		// case *BranchStmt:
 		// case *CallStmt:
 		// case *ReturnStmt:
@@ -287,6 +293,8 @@ func EndPos(n Node) Pos {
 				p := EndPos(n.Lhs)
 				return MakePos(p.Base(), p.Line(), p.Col()+2)
 			}
+		case *PropagateStmt:
+			m = n.Rhs
 		case *BranchStmt:
 			if n.Label != nil {
 				m = n.Label

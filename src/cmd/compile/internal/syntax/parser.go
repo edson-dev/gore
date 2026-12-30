@@ -7,6 +7,7 @@ package syntax
 import (
 	"fmt"
 	"go/build/constraint"
+	"internal/gore"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -332,6 +333,7 @@ const stopset uint64 = 1<<_Break |
 	1<<_Go |
 	1<<_Goto |
 	1<<_If |
+	1<<_Propagate |
 	1<<_Return |
 	1<<_Select |
 	1<<_Switch |
@@ -2138,6 +2140,85 @@ func (p *parser) badExpr() *BadExpr {
 // Statements
 
 // SimpleStmt = EmptyStmt | ExpressionStmt | SendStmt | IncDecStmt | Assignment | ShortVarDecl .
+// lhsItemOrMarker parses one left-hand-side expression, or a GORE
+// propagation marker. A contextual '^' is recognized as a marker only
+// when followed by ':=' or '='; otherwise it starts a unary XOR
+// expression.
+func (p *parser) lhsItemOrMarker() (x Expr, marker Pos, isMarker bool) {
+	if p.tok == _Propagate {
+		marker = p.pos()
+		p.next()
+		return nil, marker, true
+	}
+	if gore.IsContextual(gore.Token) && p.tok == _Operator && p.op == Xor {
+		pos := p.pos()
+		p.next()
+		if p.tok == _Define || p.tok == _Assign {
+			return nil, pos, true
+		}
+		x := new(Operation)
+		x.pos = pos
+		x.Op = Xor
+		x.X = p.unaryExpr()
+		return p.binaryExpr(x, 0), Pos{}, false
+	}
+	return p.expr(), Pos{}, false
+}
+
+// lhsList parses a comma-separated left-hand-side expression list
+// that may end with a GORE propagation marker.
+func (p *parser) lhsList() (lhs Expr, marker Pos, hasMarker bool) {
+	first, marker, isMarker := p.lhsItemOrMarker()
+	if isMarker {
+		return nil, marker, true
+	}
+	list := []Expr{first}
+	for p.got(_Comma) {
+		item, mpos, isMarker := p.lhsItemOrMarker()
+		if isMarker {
+			if len(list) == 1 {
+				return list[0], mpos, true
+			}
+			l := new(ListExpr)
+			l.pos = list[0].Pos()
+			l.ElemList = list
+			return l, mpos, true
+		}
+		list = append(list, item)
+	}
+	if len(list) == 1 {
+		return list[0], Pos{}, false
+	}
+	l := new(ListExpr)
+	l.pos = list[0].Pos()
+	l.ElemList = list
+	return l, Pos{}, false
+}
+
+func (p *parser) propagateStmt(lhs Expr, marker Pos) SimpleStmt {
+	pos := marker
+	if lhs != nil {
+		pos = lhs.Pos()
+	}
+	if p.tok != _Assign && p.tok != _Define {
+		p.syntaxError("expected := or = after propagation marker")
+		return nil
+	}
+	var op Operator
+	if p.tok == _Define {
+		op = Def
+	}
+	p.next()
+	rhs := p.exprList()
+	s := new(PropagateStmt)
+	s.pos = pos
+	s.Lhs = lhs
+	s.Marker = marker
+	s.Op = op
+	s.Rhs = rhs
+	return s
+}
+
 func (p *parser) simpleStmt(lhs Expr, keyword token) SimpleStmt {
 	if trace {
 		defer p.trace("simpleStmt")()
@@ -2152,7 +2233,12 @@ func (p *parser) simpleStmt(lhs Expr, keyword token) SimpleStmt {
 	}
 
 	if lhs == nil {
-		lhs = p.exprList()
+		var marker Pos
+		var hasMarker bool
+		lhs, marker, hasMarker = p.lhsList()
+		if hasMarker {
+			return p.propagateStmt(lhs, marker)
+		}
 	}
 
 	if _, ok := lhs.(*ListExpr); !ok && p.tok != _Assign && p.tok != _Define {
@@ -2606,7 +2692,10 @@ func (p *parser) stmtOrNil() Stmt {
 	// look for it first before doing anything more expensive.
 	if p.tok == _Name {
 		p.clearPragma()
-		lhs := p.exprList()
+		lhs, marker, hasMarker := p.lhsList()
+		if hasMarker {
+			return p.propagateStmt(lhs, marker)
+		}
 		if label, ok := lhs.(*Name); ok && p.tok == _Colon {
 			return p.labeledStmtOrNil(label)
 		}
@@ -2638,7 +2727,7 @@ func (p *parser) stmtOrNil() Stmt {
 
 	case _Literal, _Func, _Lparen, // operands
 		_Lbrack, _Struct, _Map, _Chan, _Interface, // composite types
-		_Arrow: // receive operator
+		_Arrow, _Propagate: // receive operator or propagation marker
 		return p.simpleStmt(nil, 0)
 
 	case _For:

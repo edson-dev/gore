@@ -11,6 +11,7 @@ package printer
 import (
 	"go/ast"
 	"go/token"
+	"internal/gore"
 	"strconv"
 	"strings"
 	"unicode"
@@ -1613,6 +1614,23 @@ func (p *printer) stmt(stmt ast.Stmt, nextIsRBrace bool) {
 		}
 		p.exprList(s.Pos(), s.Lhs, depth, 0, s.TokPos, false)
 		p.print(blank)
+		p.setPos(s.TokPos)
+		p.print(s.Tok, blank)
+		p.exprList(s.TokPos, s.Rhs, depth, 0, token.NoPos, false)
+
+	case *ast.PropagateStmt:
+		var depth = 1
+		if len(s.Lhs) > 1 && len(s.Rhs) > 1 {
+			depth++
+		}
+		if len(s.Lhs) > 0 {
+			p.exprList(s.Pos(), s.Lhs, depth, 0, s.MarkerPos, false)
+			p.setPos(s.MarkerPos)
+			p.print(token.COMMA, blank)
+		} else {
+			p.setPos(s.MarkerPos)
+		}
+		p.print(gore.TokenString, blank)
 		p.setPos(s.TokPos)
 		p.print(s.Tok, blank)
 		p.exprList(s.TokPos, s.Rhs, depth, 0, token.NoPos, false)

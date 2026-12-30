@@ -14,6 +14,7 @@ package syntax
 
 import (
 	"fmt"
+	"internal/gore"
 	"io"
 	"unicode"
 	"unicode/utf8"
@@ -108,6 +109,11 @@ redo:
 	}
 	if isDecimal(s.ch) {
 		s.number(false)
+		return
+	}
+	if gore.IsDedicated(s.ch) {
+		s.nextch()
+		s.tok = _Propagate
 		return
 	}
 

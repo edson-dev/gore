@@ -177,6 +177,9 @@ var stmts = []test{
 	{"AssignStmt", `x@++`},
 	{"AssignStmt", `a[i]@--`},
 
+	{"PropagateStmt", `@? := f()`},
+	{"PropagateStmt", `@x, ? = f()`},
+
 	{"BranchStmt", `@break`},
 	{"BranchStmt", `@break L`},
 	{"BranchStmt", `@continue`},

@@ -30,6 +30,7 @@ import (
 	"go/build/constraint"
 	"go/scanner"
 	"go/token"
+	"internal/gore"
 	"strings"
 )
 
@@ -441,6 +442,7 @@ var stmtStart = map[token.Token]bool{
 	token.SWITCH:      true,
 	token.TYPE:        true,
 	token.VAR:         true,
+	token.PROPAGATE:   true,
 }
 
 var declStart = map[token.Token]bool{
@@ -1911,12 +1913,63 @@ const (
 // of a range clause (with mode == rangeOk). The returned statement is an
 // assignment with a right-hand side that is a single unary expression of
 // the form "range x". No guarantees are given for the left-hand side.
+// parseLHSItem parses one left-hand-side expression, or a GORE
+// propagation marker. A contextual '^' is recognized as a marker only
+// when it is followed by ':=' or '='; otherwise it starts an ordinary
+// unary XOR expression.
+func (p *parser) parseLHSItem() (x ast.Expr, marker token.Pos, isMarker bool) {
+	if p.tok == token.PROPAGATE {
+		marker = p.pos
+		p.next()
+		return nil, marker, true
+	}
+	if gore.IsContextual(gore.Token) && p.tok == token.XOR {
+		xorPos := p.pos
+		p.next()
+		if p.tok == token.DEFINE || p.tok == token.ASSIGN {
+			return nil, xorPos, true
+		}
+		u := &ast.UnaryExpr{OpPos: xorPos, Op: token.XOR, X: p.parseUnaryExpr()}
+		return p.parseBinaryExpr(u, token.LowestPrec+1), token.NoPos, false
+	}
+	return p.parseExpr(), token.NoPos, false
+}
+
 func (p *parser) parseSimpleStmt(mode int) (ast.Stmt, bool) {
 	if p.trace {
 		defer un(trace(p, "SimpleStmt"))
 	}
 
-	x := p.parseList(false)
+	var x []ast.Expr
+	var marker token.Pos
+	hasMarker := false
+
+	first, mpos, isMarker := p.parseLHSItem()
+	if isMarker {
+		marker, hasMarker = mpos, true
+	} else {
+		x = append(x, first)
+	}
+	for !hasMarker && p.tok == token.COMMA {
+		p.next()
+		item, mpos, isMarker := p.parseLHSItem()
+		if isMarker {
+			marker, hasMarker = mpos, true
+			break
+		}
+		x = append(x, item)
+	}
+
+	if hasMarker {
+		if p.tok == token.DEFINE || p.tok == token.ASSIGN {
+			pos, tok := p.pos, p.tok
+			p.next()
+			y := p.parseList(true)
+			return &ast.PropagateStmt{Lhs: x, MarkerPos: marker, TokPos: pos, Tok: tok, Rhs: y}, false
+		}
+		p.error(p.pos, "expected := or = after propagation marker")
+		return &ast.BadStmt{From: marker, To: p.pos}, false
+	}
 
 	switch p.tok {
 	case
@@ -2437,7 +2490,7 @@ func (p *parser) parseStmt() (s ast.Stmt) {
 		// tokens that may start an expression
 		token.IDENT, token.INT, token.FLOAT, token.IMAG, token.CHAR, token.STRING, token.FUNC, token.LPAREN, // operands
 		token.LBRACK, token.STRUCT, token.MAP, token.CHAN, token.INTERFACE, // composite types
-		token.ADD, token.SUB, token.MUL, token.AND, token.XOR, token.ARROW, token.NOT: // unary operators
+		token.ADD, token.SUB, token.MUL, token.AND, token.XOR, token.ARROW, token.NOT, token.PROPAGATE: // unary operators and propagation marker
 		s, _ = p.parseSimpleStmt(labelOk)
 		// because of the required look-ahead, labeled statements are
 		// parsed by parseSimpleStmt - don't expect a semicolon after

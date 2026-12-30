@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"fmt"
 	"go/token"
+	"internal/gore"
 	"path/filepath"
 	"strconv"
 	"unicode"
@@ -839,6 +840,10 @@ scanAgain:
 
 	// determine token value
 	insertSemi := false
+	if gore.IsDedicated(s.ch) {
+		s.next()
+		return pos, token.PROPAGATE, ""
+	}
 	switch ch := s.ch; {
 	case isLetter(ch):
 		lit = s.scanIdentifier()
