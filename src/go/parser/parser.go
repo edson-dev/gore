@@ -1944,6 +1944,11 @@ func (p *parser) parseSimpleStmt(mode int) (ast.Stmt, bool) {
 	var marker token.Pos
 	hasMarker := false
 
+	// The left-hand side is not a right-hand side expression: make sure
+	// '=' is not misread as '==' if we happen to be parsing in an RHS
+	// context (e.g. inside a function literal passed as an argument).
+	oldRhs := p.inRhs
+	p.inRhs = false
 	first, mpos, isMarker := p.parseLHSItem()
 	if isMarker {
 		marker, hasMarker = mpos, true
@@ -1959,6 +1964,7 @@ func (p *parser) parseSimpleStmt(mode int) (ast.Stmt, bool) {
 		}
 		x = append(x, item)
 	}
+	p.inRhs = oldRhs
 
 	if hasMarker {
 		if p.tok == token.DEFINE || p.tok == token.ASSIGN {

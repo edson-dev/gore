@@ -87,6 +87,7 @@ func (d *deadState) findLabels(stmt ast.Stmt) {
 		*ast.ExprStmt,
 		*ast.GoStmt,
 		*ast.IncDecStmt,
+		*ast.PropagateStmt,
 		*ast.ReturnStmt,
 		*ast.SendStmt:
 		// no statements inside
@@ -221,8 +222,10 @@ func (d *deadState) findDead(stmt ast.Stmt) {
 		*ast.EmptyStmt,
 		*ast.GoStmt,
 		*ast.IncDecStmt,
+		*ast.PropagateStmt,
 		*ast.SendStmt:
-		// no control flow
+		// no control flow (a propagation statement returns early
+		// only on the error path; the success path falls through)
 
 	case *ast.BlockStmt:
 		for _, stmt := range x.List {

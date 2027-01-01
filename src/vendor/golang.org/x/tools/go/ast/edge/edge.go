@@ -166,12 +166,16 @@ const (
 	ValueSpec_Type
 	ValueSpec_Values
 
+	// GORE: fields of the propagation statement.
+	PropagateStmt_Lhs
+	PropagateStmt_Rhs
+
 	maxKind
 )
 
 // Assert that the encoding fits in 7 bits,
 // as the inspector relies on this.
-// (We are currently at 104.)
+// (We are currently at 106.)
 var _ = [1 << 7]struct{}{}[maxKind]
 
 type fieldInfo struct {
@@ -296,4 +300,6 @@ var fieldInfos = [...]fieldInfo{
 	ValueSpec_Names:       info[*ast.ValueSpec]("Names"),
 	ValueSpec_Type:        info[*ast.ValueSpec]("Type"),
 	ValueSpec_Values:      info[*ast.ValueSpec]("Values"),
+	PropagateStmt_Lhs:     info[*ast.PropagateStmt]("Lhs"),
+	PropagateStmt_Rhs:     info[*ast.PropagateStmt]("Rhs"),
 }

@@ -1478,4 +1478,16 @@ const (
 	// errors. The solution is to rebuild the application with a
 	// newer Go release.
 	TooNew
+
+	// MisplacedPropagate occurs when a GORE propagation marker (the
+	// configurable token, "?" by default) is used in a position where
+	// propagation is not permitted, such as the init clause of an if,
+	// for, or switch header, or a select case clause.
+	MisplacedPropagate
+
+	// InvalidPropagate occurs when a GORE propagation operation cannot
+	// be applied: the final result of the propagated call does not
+	// implement error, or the enclosing routine has no result that can
+	// hold the propagated error.
+	InvalidPropagate
 )

@@ -401,6 +401,12 @@ type (
 		Marker Pos
 		Op     Operator // 0 means =, Def means :=
 		Rhs    Expr
+		// Lowered holds the statements this propagation statement was
+		// type-checked into: the assignment (including the fresh hidden
+		// error variable), the error check, and the implicit return.
+		// It is set by the type checker; nil means the statement could
+		// not be lowered (an error was reported).
+		Lowered []Stmt
 		simpleStmt
 	}
 

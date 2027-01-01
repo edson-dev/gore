@@ -71,6 +71,7 @@ const (
 	nTypeSwitchStmt
 	nUnaryExpr
 	nValueSpec
+	nPropagateStmt
 )
 
 // typeOf returns a distinct single-bit value that represents the type of n.
@@ -211,6 +212,8 @@ func typeOf(n ast.Node) uint64 {
 		return 1 << nUnaryExpr
 	case *ast.ValueSpec:
 		return 1 << nValueSpec
+	case *ast.PropagateStmt:
+		return 1 << nPropagateStmt
 	}
 	return 0
 }

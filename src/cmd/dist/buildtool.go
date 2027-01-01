@@ -40,6 +40,7 @@ var bootstrapDirs = []string{
 	"cmd/cgo",
 	"cmd/compile",
 	"cmd/compile/internal/...",
+	"internal/gore",
 	"cmd/go",
 	"cmd/go/internal/base",
 	"cmd/go/internal/bug",

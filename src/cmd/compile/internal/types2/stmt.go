@@ -99,6 +99,12 @@ const (
 
 func (check *Checker) simpleStmt(s syntax.Stmt) {
 	if s != nil {
+		// GORE: propagation is not permitted in the init or post
+		// clause of a header or in a select case clause; those are
+		// the positions that reach this function.
+		if ps, ok := s.(*syntax.PropagateStmt); ok {
+			check.error(ps, MisplacedPropagate, "propagation statement not allowed here")
+		}
 		check.stmt(0, s)
 	}
 }
@@ -519,6 +525,9 @@ func (check *Checker) stmt(ctxt stmtContext, s syntax.Stmt) {
 		var x operand
 		check.binary(&x, nil, lhs[0], rhs[0], s.Op)
 		check.assignVar(lhs[0], nil, &x, "assignment")
+
+	case *syntax.PropagateStmt:
+		check.propagateStmt(s)
 
 	case *syntax.CallStmt:
 		kind := "go"

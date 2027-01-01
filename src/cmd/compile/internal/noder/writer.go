@@ -1418,6 +1418,14 @@ func (w *writer) stmt1(stmt syntax.Stmt) {
 			w.assignStmt(stmt, stmt.Lhs, stmt.Rhs)
 		}
 
+	case *syntax.PropagateStmt:
+		// A propagation statement type-checks into an assignment, an
+		// error check, and an implicit return. Write them in sequence;
+		// the reader reconstructs them as separate statements.
+		for _, s := range stmt.Lowered {
+			w.stmt1(s)
+		}
+
 	case *syntax.BlockStmt:
 		w.Code(stmtBlock)
 		w.blockStmt(stmt)

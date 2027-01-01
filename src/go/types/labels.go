@@ -231,6 +231,11 @@ func (check *Checker) blockBranches(all *Scope, parent *block, lstmt *ast.Labele
 				recordVarDecl(s.Pos())
 			}
 
+		case *ast.PropagateStmt:
+			if s.Tok == token.DEFINE {
+				recordVarDecl(s.Pos())
+			}
+
 		case *ast.BlockStmt:
 			blockBranches(lstmt, s.List)
 

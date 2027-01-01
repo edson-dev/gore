@@ -30,3 +30,14 @@ func TestValidTokens(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkToken(b *testing.B) {
+	for b.Loop() {
+		if !Valid(Token) {
+			b.Fatal("invalid token")
+		}
+		_ = TokenString
+		_ = IsDedicated(Token)
+		_ = IsContextual(Token)
+	}
+}

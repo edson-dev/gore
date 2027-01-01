@@ -624,6 +624,8 @@ func NodeDescription(n ast.Node) string {
 		return "package"
 	case *ast.ParenExpr:
 		return "parenthesized " + NodeDescription(n.X)
+	case *ast.PropagateStmt:
+		return "propagation statement"
 	case *ast.RangeStmt:
 		return "range loop"
 	case *ast.ReturnStmt:

@@ -350,7 +350,7 @@ var depsRules = `
 	< DEBUG;
 
 	# go parser and friends.
-	FMT, sort
+	FMT, sort, internal/gore
 	< internal/gover
 	< go/version
 	< go/token

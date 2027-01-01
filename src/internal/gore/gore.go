@@ -44,5 +44,5 @@ func IsDedicated(tok rune) bool {
 // IsContextual reports whether tok is a contextual propagation token
 // (a token that is also valid ordinary Go syntax).
 func IsContextual(tok rune) bool {
-	return tok == Token && tok == '^'
+	return tok == Token && Token == '^'
 }

@@ -629,6 +629,32 @@ func (f *Finder) stmt(s ast.Stmt) {
 			f.expr(s.Rhs[0])
 		}
 
+	case *ast.PropagateStmt:
+		// y, ? := f()   or   y, ? = f()   or   ? := f()  (GORE)
+		rhsTuple := f.exprN(s.Rhs[0])
+		for i, lhsExpr := range s.Lhs {
+			var lhs, rhs types.Type
+			rhs = f.extract(rhsTuple, i)
+			if id, ok := lhsExpr.(*ast.Ident); ok {
+				if id.Name != "_" {
+					if obj, ok := f.info.Defs[id]; ok {
+						lhs = obj.Type()
+					}
+				}
+			}
+			if lhs == nil {
+				lhs = f.expr(lhsExpr)
+			}
+			f.assign(lhs, rhs)
+		}
+		// The final result is the propagated error, which is
+		// returned from the enclosing function.
+		if f.sig != nil {
+			if formals := f.sig.Results(); formals.Len() > 0 {
+				f.assign(formals.At(formals.Len()-1).Type(), f.extract(rhsTuple, formals.Len()-1))
+			}
+		}
+
 	case *ast.GoStmt:
 		f.expr(s.Call)
 

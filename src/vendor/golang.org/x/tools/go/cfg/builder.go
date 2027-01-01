@@ -33,8 +33,11 @@ start:
 		*ast.IncDecStmt,
 		*ast.GoStmt,
 		*ast.EmptyStmt,
-		*ast.AssignStmt:
-		// No effect on control flow.
+		*ast.AssignStmt,
+		*ast.PropagateStmt:
+		// No effect on control flow. (A propagation statement
+		// returns early only on the error path; the success path
+		// falls through, so subsequent statements stay reachable.)
 		b.add(s)
 
 	case *ast.DeferStmt:
