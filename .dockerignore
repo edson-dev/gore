@@ -1,0 +1,10 @@
+# Build artifacts and VCS metadata are not part of the toolchain source.
+.git
+bin
+pkg
+test
+*.exe
+*.out
+*.test
+.dockerignore
+Dockerfile

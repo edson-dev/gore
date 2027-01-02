@@ -30,6 +30,21 @@ In compiler tests use `// run -gcflags=-gore` or `// errorcheck -gore`.
 Without `-gore`, the compiler behaves like standard Go and ignores the
 blank-target propagation rule.
 
+## Container image
+
+The repository root contains a reusable `Dockerfile` that bootstraps and
+packages GORE as a versioned toolchain image (`GORE_VERSION`):
+
+```sh
+docker build -t gore:go1.28rc1-gore.1 .
+docker run --rm gore:go1.28rc1-gore.1 go version
+```
+
+The image keeps GORE at `/usr/local/gore` with `GOROOT` and `PATH` set, so
+`go build -gcflags=-gore` uses the fork directly. BuildKit consumers can
+also mount the source as a named context (`additional_contexts:
+gore: ../gore`) and `COPY --from=gore / /gore`.
+
 ## Syntax
 
 Under `-gore`, the final left-hand side element may be `_`:
