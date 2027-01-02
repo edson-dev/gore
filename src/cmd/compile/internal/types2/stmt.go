@@ -95,6 +95,7 @@ const (
 	// additional context information
 	finalSwitchCase
 	inTypeSwitch
+	inSimpleStmt // simple statement in a header or select clause
 )
 
 func (check *Checker) simpleStmt(s syntax.Stmt) {
@@ -105,7 +106,7 @@ func (check *Checker) simpleStmt(s syntax.Stmt) {
 		if ps, ok := s.(*syntax.PropagateStmt); ok {
 			check.error(ps, MisplacedPropagate, "propagation statement not allowed here")
 		}
-		check.stmt(0, s)
+		check.stmt(inSimpleStmt, s)
 	}
 }
 
@@ -433,7 +434,7 @@ func (check *Checker) stmt(ctxt stmtContext, s syntax.Stmt) {
 	defer check.processDelayed(len(check.delayed))
 
 	// reset context for statements of inner blocks
-	inner := ctxt &^ (fallthroughOk | finalSwitchCase | inTypeSwitch)
+	inner := ctxt &^ (fallthroughOk | finalSwitchCase | inTypeSwitch | inSimpleStmt)
 
 	switch s := s.(type) {
 	case *syntax.EmptyStmt:
@@ -505,6 +506,11 @@ func (check *Checker) stmt(ctxt stmtContext, s syntax.Stmt) {
 
 		lhs := syntax.UnpackListExpr(s.Lhs)
 		rhs := syntax.UnpackListExpr(s.Rhs)
+		if check.conf.Gore && (s.Op == 0 || s.Op == syntax.Def) &&
+			len(rhs) == 1 && len(lhs) > 0 && isBlankExpr(lhs[len(lhs)-1]) {
+			check.goreBlankAssign(s, lhs, rhs[0], ctxt&inSimpleStmt != 0)
+			return
+		}
 		switch s.Op {
 		case 0:
 			check.assignVars(lhs, rhs)
@@ -677,7 +683,10 @@ func (check *Checker) stmt(ctxt stmtContext, s syntax.Stmt) {
 			}
 			check.openScope(clause, "case")
 			if clause.Comm != nil {
-				check.stmt(inner, clause.Comm)
+				if ps, ok := clause.Comm.(*syntax.PropagateStmt); ok {
+					check.error(ps, MisplacedPropagate, "propagation statement not allowed here")
+				}
+				check.stmt(inner|inSimpleStmt, clause.Comm)
 			}
 			check.stmtList(inner, clause.Body)
 			check.closeScope()

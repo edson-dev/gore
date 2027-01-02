@@ -866,7 +866,7 @@ func (b *Builder) analysisVet(ctx context.Context, a *Action) error {
 	// cutoff when a dependency changes but its API does not.
 	pkgID := func() cache.ActionID {
 		h := cache.NewHash("analysis pkg " + a.Package.ImportPath)
-		fmt.Fprintf(h, "id %q\nimportpath %q\ngoversion %q\n", vcfg.ID, vcfg.ImportPath, vcfg.GoVersion)
+		fmt.Fprintf(h, "id %q\nimportpath %q\ngoversion %q\ngore %v\n", vcfg.ID, vcfg.ImportPath, vcfg.GoVersion, vcfg.Gore)
 		// The target configuration.
 		fmt.Fprintf(h, "goos %q\ngoarch %q\ntags %q\ntooltags %q\n", cfg.Goos, cfg.Goarch, cfg.BuildContext.BuildTags, cfg.BuildContext.ToolTags)
 		if m := vcfg.Module; m != nil {
@@ -975,6 +975,7 @@ func (b *Builder) analysisVet(ctx context.Context, a *Action) error {
 			ExtraInputs:  extraInputs,
 			ImportMap:    vcfg.ImportMap,
 			GoVersion:    vcfg.GoVersion,
+			Gore:         vcfg.Gore,
 			GOARCH:       cfg.Goarch,
 			Module:       protocolModule(vcfg.Module),
 			TypeImports:  make(map[string]string),

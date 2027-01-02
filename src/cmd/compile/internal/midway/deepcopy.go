@@ -484,7 +484,16 @@ func (c *DeepCopier) CopyStmt(s syntax.Stmt) syntax.Stmt {
 	case *syntax.SendStmt:
 		newS = &syntax.SendStmt{Chan: c.CopyExpr(s.Chan), Value: c.CopyExpr(s.Value)}
 	case *syntax.AssignStmt:
-		newS = &syntax.AssignStmt{Op: s.Op, Lhs: c.CopyExpr(s.Lhs), Rhs: c.CopyExpr(s.Rhs)}
+		newS = c.copyAssignStmt(s)
+	case *syntax.PropagateStmt:
+		newP := &syntax.PropagateStmt{
+			Lhs:    c.copyLhs(s.Lhs),
+			Marker: s.Marker,
+			Op:     s.Op,
+			Rhs:    c.CopyExpr(s.Rhs),
+		}
+		newP.Lowered = c.CopyLowered(s.Lowered)
+		newS = newP
 	case *syntax.ReturnStmt:
 		newS = &syntax.ReturnStmt{Results: c.CopyExpr(s.Results)}
 	case *syntax.BranchStmt:
@@ -565,43 +574,55 @@ func (c *DeepCopier) CopySimpleStmt(s syntax.SimpleStmt) syntax.SimpleStmt {
 		newS.SetPos(s.Pos())
 		return newS
 	case *syntax.AssignStmt:
-		// Check for :=
-		isDef := false
-		if list, ok := s.Lhs.(*syntax.ListExpr); ok {
-			for _, el := range list.ElemList {
-				if id, ok := el.(*syntax.Name); ok && c.info.Defs[id] != nil {
-					isDef = true
-					break
-				}
-			}
-		} else if id, ok := s.Lhs.(*syntax.Name); ok && c.info.Defs[id] != nil {
-			isDef = true
-		}
-
-		newS := &syntax.AssignStmt{Op: s.Op, Rhs: c.CopyExpr(s.Rhs)}
-		if isDef {
-			if list, ok := s.Lhs.(*syntax.ListExpr); ok {
-				newList := &syntax.ListExpr{}
-				for _, el := range list.ElemList {
-					if id, ok := el.(*syntax.Name); ok && c.info.Defs[id] != nil {
-						newList.ElemList = append(newList.ElemList, c.CopyName(id, true))
-					} else {
-						newList.ElemList = append(newList.ElemList, c.CopyExpr(el))
-					}
-				}
-				newS.Lhs = newList
-			} else if id, ok := s.Lhs.(*syntax.Name); ok {
-				newS.Lhs = c.CopyName(id, true)
-			}
-		} else {
-			newS.Lhs = c.CopyExpr(s.Lhs)
-		}
-		newS.Lhs.SetPos(s.Lhs.Pos())
-		newS.SetPos(s.Pos())
-		return newS
+		return c.copyAssignStmt(s)
 	default:
 		return c.CopyStmt(s).(syntax.SimpleStmt)
 	}
+}
+
+// CopyLowered clones a statement list produced by GORE lowering.
+func (c *DeepCopier) CopyLowered(lowered []syntax.Stmt) []syntax.Stmt {
+	if lowered == nil {
+		return nil
+	}
+	out := make([]syntax.Stmt, len(lowered))
+	for i, s := range lowered {
+		out[i] = c.CopyStmt(s)
+	}
+	return out
+}
+
+// copyLhs clones an assignment left-hand side, preserving definitions
+// of newly declared variables (including GORE hidden variables).
+func (c *DeepCopier) copyLhs(lhs syntax.Expr) syntax.Expr {
+	if list, ok := lhs.(*syntax.ListExpr); ok {
+		newList := &syntax.ListExpr{}
+		for _, el := range list.ElemList {
+			if id, ok := el.(*syntax.Name); ok && c.info.Defs[id] != nil {
+				newList.ElemList = append(newList.ElemList, c.CopyName(id, true))
+			} else {
+				newList.ElemList = append(newList.ElemList, c.CopyExpr(el))
+			}
+		}
+		newList.SetPos(list.Pos())
+		return newList
+	}
+	if id, ok := lhs.(*syntax.Name); ok && c.info.Defs[id] != nil {
+		return c.CopyName(id, true)
+	}
+	return c.CopyExpr(lhs)
+}
+
+func (c *DeepCopier) copyAssignStmt(s *syntax.AssignStmt) *syntax.AssignStmt {
+	newS := &syntax.AssignStmt{
+		Op:      s.Op,
+		Lhs:     c.copyLhs(s.Lhs),
+		Rhs:     c.CopyExpr(s.Rhs),
+		Lowered: c.CopyLowered(s.Lowered),
+	}
+	newS.Lhs.SetPos(s.Lhs.Pos())
+	newS.SetPos(s.Pos())
+	return newS
 }
 
 func (c *DeepCopier) CopyCaseClauses(list []*syntax.CaseClause) []*syntax.CaseClause {

@@ -7,6 +7,13 @@ error result of an expression with a configurable propagation token
 enclosing function. If the error is nil, execution continues normally
 with the remaining results assigned.
 
+In addition, when the compiler is run with `-gore`, a trailing blank
+identifier `_` in an assignment to a single error-producing expression
+acts as a compatibility propagation marker. Ordinary `_` assignments
+with non-error final results remain unchanged, and the same source
+compiles as standard Go when `-gore` is not used. See
+[Blank-Identifier Propagation Mode](#blank-identifier-propagation-mode).
+
 ## Syntax
 
 ```go
@@ -60,9 +67,17 @@ Evaluation and propagation follow these rules:
    type implementing `error`), the error is always non-nil and the
    propagation always returns; no `!= nil` comparison is generated.
 
-For nilable error types (pointer, slice, map, channel, function, or
-interface), the generated test is `hidden != nil`. Other error types
-are treated as always non-nil.
+For nilable error types (pointer, slice, map, channel, function,
+interface, unsafe pointer, or a type parameter whose type set consists
+only of nilable types), the generated test is `hidden != nil`. Other
+error types are treated as always non-nil.
+
+A type-parameter error type whose constraint is merely `error` (or
+otherwise admits both nilable and non-nilable types) cannot be compared
+with `nil` in generated generic code, so it is conservatively treated
+as always non-nil. Use a concrete error return type or a nilability-
+restricted constraint such as `interface{ error; ~*MyError }` when a
+generic function must distinguish a nil error value.
 
 ### `:=` versus `=`
 
@@ -231,6 +246,129 @@ Code written for a different token must be updated or converted along
 with the toolchain rebuild. Existing ordinary Go programs remain
 unchanged, including programs using `^` as XOR when `^` is selected.
 
+## Blank-Identifier Propagation Mode (`-gore`)
+
+Using `_` as the propagation position is opt-in at compile time so that
+existing Go programs and tests keep their exact behavior. Enable it with
+the compiler flag `-gore`, normally through the go command's `-gcflags`:
+
+```sh
+go run -gcflags=-gore .
+go build -gcflags=-gore .
+go test -gcflags=-gore .
+```
+
+In compiler tests use `// run -gcflags=-gore` or `// errorcheck -gore`.
+Without `-gore`, the compiler behaves like standard Go and ignores the
+blank-target propagation rule.
+
+### Syntax
+
+Under `-gore`, the final left-hand side element may be `_`:
+
+```go
+v, _ := f()          // propagate f's error; assign v on success
+v, _ = f()           // same, assigning to an existing variable
+_, _ = f()           // first _ discards the success value; final _ propagates
+_ = onlyErr()        // error-only result; propagate it
+_ := onlyErr()       // GORE-only: declare the hidden error and propagate
+_ = f()              // GORE-only padding: discard earlier results, propagate error
+_ := f()             // GORE-only padding with a short declaration
+```
+
+The rule applies to an assignment (`=` or `:=`) whose right-hand side is
+exactly one expression, whose left-hand side is non-empty, and whose
+final left-hand side is `_` (optionally parenthesized). All left-hand
+side positions except the final `_` are ordinary targets and follow
+normal Go assignment rules:
+
+- The right-hand side is type-checked and evaluated once.
+- The final result must have a typed result type that implements
+  `error`. Only then does GORE activation trigger; the final `_` is
+  replaced by a fresh hidden error variable and the propagation follows
+  the same Rules A-C as `?` statements.
+- If the final result does not implement `error` (for example a `bool`
+  from a comma-ok expression, an `int`, a map index, a type assertion, or
+  a channel receive), the statement is an ordinary Go blank assignment
+  with no propagation. This keeps ordinary source such as
+  `s, _ := boolPair()`, `v, _ := m[k]`, `n, _ := x.(int)`, and
+  `v, _ := <-ch` unchanged.
+- Earlier `_` targets are ordinary blanks and contribute zero values
+  under Rule B rather than preserved values under Rule A.
+- `_ = f()` and `_ := f()` with a multi-result `f` pad earlier results
+  with blanks only when propagation triggers; this GORE-only superset
+  is not valid standard Go. The single-result error-only form
+  `_ = f()` is valid standard Go and simply discards the error when
+  `-gore` is off.
+- The hidden error variable never counts as a new variable for `:=`.
+  Thus `x, _ := f()` requires `x` to be new, and `_, _ := f()` reports
+  `no new variables on left side of :=` when propagation triggers.
+- The final `_` marker cannot appear in a simple-statement header context
+  (`if`, `for`, `switch` initializers, `for` post statements, or
+  `select` communication clauses). Propagation there reports
+  `propagation statement not allowed here`.
+- When propagation is valid, the enclosing function must have a final
+  result that can hold the error, just as for `?`; otherwise the same
+  diagnostics are reported (`cannot propagate: enclosing routine has no
+  results` or `cannot propagate: cannot use error as <T> in return`).
+
+Compatibility examples that are valid standard Go:
+
+```go
+func use(ok bool) (int, error) {
+	v, _ := f(ok)   // standard Go: discards error; -gore: propagates it
+	return v, nil
+}
+```
+
+Compiling this file without `-gcflags=-gore` runs ordinary Go and never
+returns early on the discarded error. Compiling with `-gcflags=-gore`
+propagates the error; successful calls assign `v` identically.
+
+### Standard Library Safety Guard
+
+`cmd/go` passes `-std` when compiling standard library packages. The
+compiler disables `-gore` lowering for those packages even when a broad
+flag such as `-gcflags=all=-gore` is used, so the standard library is
+always built with standard Go semantics. Standard library test packages,
+including external tests that do not carry the `Standard` flag, are
+guarded as well, and the go command forwards the effective setting to
+vet and test analysis type-checking. GORE still applies to non-standard
+packages compiled with the flag.
+
+### Tooling for `_`
+
+- `gofmt`, `go/parser`, and `go/ast` need no new node for `_`:
+  blank-target propagation is syntactically an ordinary assignment, so
+  formatting, parsing, and AST tooling work without special cases.
+- `go/types` recognizes blank-target propagation only when
+  `Config.Gore` is true. The compiler's `types2` config is driven by
+  `-gore` (with the standard-library guard above).
+- Tools that type-check source through `go/types` without `Config.Gore`
+  treat compatible forms such as `v, _ := f()` as ordinary Go, which
+  type-checks successfully. GORE-only superset forms such as
+  `_ = multiResult()` or `_ := errorOnly()` require a tool configured
+  with `Config.Gore`. The go command propagates the effective `-gore`
+  setting (with the standard-library guard) to its analysis and vet
+  configuration, so `go vet -gcflags=-gore` and
+  `go test -gcflags=-gore` type-check with GORE enabled. Without that
+  flag those tools use the default config and may reject GORE-only
+  superset forms. With `?`, no flag is required because its syntax
+  cannot be valid standard Go.
+
+### Limitations of `_` Mode
+
+- Rule A on a non-name left-hand side (for example a selector or index
+  expression whose operand has side effects) returns the target
+  expression on the error path; keep such left-hand-side expressions
+  side-effect free, or assign through a temporary variable first.
+- Because `_` is also valid Go syntax, `-gore` can change the meaning of
+  existing source that discards an error result in a function with a
+  compatible error return position. Enable `-gore` deliberately for
+  packages written or reviewed for GORE semantics.
+- Generic error values whose constraint does not guarantee nilability
+  are treated as non-nil for propagation, as described under Semantics.
+
 ## Tooling and Limitations
 
 - **gofmt / go/printer**: prints propagation statements with the
@@ -245,7 +383,8 @@ unchanged, including programs using `^` as XOR when `^` is selected.
 - **go vet**: the vendored `golang.org/x/tools` analyzers (inspector,
   astutil, CFG builder, satisfy, unreachable, and related passes) were
   updated to walk `PropagateStmt` nodes, so `go vet` runs cleanly on
-  GORE code.
+  GORE code. The go command forwards the effective `-gore` setting to
+  vet and test analysis type-checking (`go vet -gcflags=-gore`).
 - **gopls and other external tools**: tools built on this fork's
   `go/ast`, `go/types`, and parser inherit GORE support. External tools
   bundled with their own older copies of the Go AST/type checker (or
@@ -270,6 +409,20 @@ unchanged, including programs using `^` as XOR when `^` is selected.
   non-nilable error types, methods, closures, interfaces, structs,
   loops, shadowing, evaluation order, and original error preservation.
 - `test/gore_err.go` — `// errorcheck` rejection cases and diagnostics.
+- `test/gore_blank.go` — end-to-end `// run -gcflags=-gore` test for
+  blank-target propagation: `:=` and `=`, discarded and padded results,
+  Rule A/B/C, selectors and indexes, leading blanks, closures, methods,
+  generics, nilable generic error constraints, range-over-func loops,
+  and single evaluation of the right-hand side.
+- `test/gore_blank_normal.go` — proves the same compatible source remains
+  ordinary Go without `-gore` (errors are discarded, evaluation order is
+  unchanged, including in range-over-func loops and select receives).
+- `test/gore_blank_err.go` — `// errorcheck -gore` diagnostics for
+  invalid blank-target propagation and misplaced `_` markers.
+- `src/go/types/gore_test.go` and
+  `src/cmd/compile/internal/types2/gore_test.go` also test
+  `Config.Gore` on/off behavior, hidden variable counts, and benchmarks
+  (`BenchmarkGoreBlankCheck`).
 - `src/internal/types/testdata/check/gore.go` — shared `go/types` and
   `types2` type-checking positive and negative cases.
 - `src/go/parser/gore_test.go`, `src/go/printer/gore_test.go` — parsing,

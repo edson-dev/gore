@@ -103,6 +103,7 @@ type CmdFlags struct {
 	Env                func(string) "help:\"add `definition` of the form key=value to environment\""
 	ExportPipe         string       "help:\"write a byte to named `pipe` once the export data has been written\""
 	GenDwarfInl        int          "help:\"generate DWARF inline info records\"" // 0=disabled, 1=funcs, 2=funcs+formals/locals
+	Gore               bool         "help:\"enable GORE error propagation for blank assignment targets\""
 	GoVersion          string       "help:\"required version of the runtime\""
 	ImportCfg          func(string) "help:\"read import configuration from `file`\""
 	InstallSuffix      string       "help:\"set pkg directory `suffix`\""

@@ -11,6 +11,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"os"
 )
 
@@ -245,6 +246,26 @@ func useStrict(ok bool) (int, strictErr) {
 	return v + 100, strictErr{} // unreachable: strictErr is never nil
 }
 
+func countSeq(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := 0; i < n; i++ {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// propagation inside a range-over-func loop
+func rangeProp(ok bool) (int, error) {
+	total := 0
+	for v := range countSeq(3) {
+		x, ? := findCount(ok)
+		total += x + v
+	}
+	return total, nil
+}
+
 // propagation in a loop
 func loopProp() (int, error) {
 	total := 0
@@ -429,6 +450,16 @@ func main() {
 	lp, err := loopProp()
 	if lp != 15 || err != nil {
 		fail("loopProp", "got (%d, %v), want (15, nil)", lp, err)
+	}
+
+	// range-over-func loop: propagation exits the enclosing function
+	rp, err := rangeProp(true)
+	if rp != 36 || err != nil {
+		fail("rangeProp success", "got (%d, %v), want (36, nil)", rp, err)
+	}
+	rp, err = rangeProp(false)
+	if rp != 0 || err == nil || err.Error() != "named fail" {
+		fail("rangeProp error", "got (%d, %v), want (0, named fail)", rp, err)
 	}
 
 	// sequence

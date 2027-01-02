@@ -1561,6 +1561,7 @@ type vetConfig struct {
 	VetxOutput  string            // write vetx data to this output file
 	Stdout      string            // write stdout (JSON, unified diff) to this output file
 	GoVersion   string            // Go version for package
+	Gore        bool              // enable GORE propagation semantics for type checking
 	FixArchive  string            // write fixed files to this zip archive, if non-empty
 }
 
@@ -1620,6 +1621,33 @@ func analysisModuleFromModulePublic(m *modinfo.ModulePublic) *vetModule {
 	return vm
 }
 
+// isStdPkg reports whether p is part of the standard library, including
+// external test packages for standard library packages. External test
+// packages do not carry Standard, but are still rooted in GOROOT and
+// have ForTest set.
+func isStdPkg(p *load.Package) bool {
+	return p.Standard || p.Goroot && p.ForTest != ""
+}
+
+// goreEnabled reports whether the compiler's -gore flag is enabled in
+// the given compiler flags. The last explicit setting wins, matching
+// the compiler's flag parsing.
+func goreEnabled(gcflags []string) bool {
+	enabled := false
+	for _, f := range gcflags {
+		name := strings.TrimLeft(f, "-")
+		switch {
+		case name == "gore":
+			enabled = true
+		case strings.HasPrefix(name, "gore="):
+			if v, err := strconv.ParseBool(name[len("gore="):]); err == nil {
+				enabled = v
+			}
+		}
+	}
+	return enabled
+}
+
 func buildVetConfig(a *Action) (vcfg *vetConfig, objdir string) {
 	p := a.Package
 	srcs := packageSources(a)
@@ -1651,6 +1679,11 @@ func buildVetConfig(a *Action) (vcfg *vetConfig, objdir string) {
 		VetxOnly:     a.VetxOnly,
 		VetxOutput:   a.Objdir + "vet.out",
 		Stdout:       a.Objdir + "vet.stdout",
+		// The compiler disables GORE for standard library packages
+		// even under -gcflags=all=-gore; type checking in tooling
+		// must agree. Standard library external test packages are
+		// included in isStdPkg even though they are not Standard.
+		Gore: !isStdPkg(p) && goreEnabled(p.Internal.Gcflags),
 	}
 	if a.needFix {
 		vcfg.FixArchive = a.Objdir + "vet.fix.zip"
@@ -1850,6 +1883,7 @@ func (b *Builder) vet(ctx context.Context, a *Action) error {
 	fmt.Fprintf(h, "importPath %s\n", vcfg.ImportPath)
 	fmt.Fprintf(h, "compiler %s\n", vcfg.Compiler)
 	fmt.Fprintf(h, "goVersion %s\n", vcfg.GoVersion)
+	fmt.Fprintf(h, "gore %v\n", vcfg.Gore)
 	fmt.Fprintf(h, "goos %s goarch %s\n", cfg.Goos, cfg.Goarch)
 	if !strings.HasPrefix(vcfg.Dir, b.WorkDir) {
 		fmt.Fprintf(h, "dir %s\n", vcfg.Dir)

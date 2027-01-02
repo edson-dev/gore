@@ -110,6 +110,11 @@ type Config struct {
 	// the type checker permits.
 	GoVersion string
 
+	// Gore enables GORE blank-identifier error propagation when
+	// type-checking this unit. It is set by the go command when the
+	// effective compiler flags include -gore for this package.
+	Gore bool
+
 	// GoFiles are the names of the Go source files of the unit.
 	// They are parsed and type-checked, and are reported to each
 	// analyzer as Pass.Files. The list must not be empty.
@@ -418,6 +423,7 @@ func run(fset *token.FileSet, cfg *Config, analyzers []*analysis.Analyzer) ([]re
 		Importer:  importer,
 		Sizes:     types.SizesFor("gc", build.Default.GOARCH),
 		GoVersion: cfg.GoVersion,
+		Gore:      cfg.Gore,
 	}
 	info := &types.Info{
 		Types:        make(map[ast.Expr]types.TypeAndValue),
