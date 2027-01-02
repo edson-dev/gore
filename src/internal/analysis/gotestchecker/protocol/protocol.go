@@ -118,6 +118,7 @@ type AnalyzeRequest struct {
 	IgnoredFiles []string
 	ImportMap    map[string]string // maps import path to package path
 	GoVersion    string            // e.g. "go1.27"
+	Gore         bool              // enable GORE propagation semantics for type checking
 	GOARCH       string
 	Module       *Module
 

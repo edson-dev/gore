@@ -144,6 +144,7 @@ func analyze(areq *protocol.AnalyzeRequest, vars []Var, prof *profiler) error {
 		Importer:  importer,
 		Sizes:     types.SizesFor("gc", areq.GOARCH),
 		GoVersion: areq.GoVersion,
+		Gore:      areq.Gore,
 		Error: func(err error) {
 			typeErrs = append(typeErrs, err.Error())
 		},

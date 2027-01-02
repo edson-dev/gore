@@ -437,7 +437,21 @@ func (check *Checker) initVars(lhs []*Var, orig_rhs []syntax.Expr, returnStmt sy
 	}
 
 	rhs, commaOk := check.multiExpr(orig_rhs[0], l == 2 && returnStmt == nil)
-	r = len(rhs)
+	check.initVarsMulti(lhs, orig_rhs, rhs, commaOk, returnStmt)
+}
+
+// initVarsMulti is like the multiple-expression path of initVars,
+// but uses the already checked right-hand side operands orig_rhs[0].
+func (check *Checker) initVarsMulti(lhs []*Var, orig_rhs []syntax.Expr, rhs []*operand, commaOk bool, returnStmt syntax.Stmt) {
+	l, r := len(lhs), len(rhs)
+
+	context := "assignment"
+	if returnStmt != nil {
+		context = "return statement"
+	} else if l > 1 {
+		context = "multiple assignment"
+	}
+
 	if l == r {
 		for i, lhs := range lhs {
 			check.initVar(lhs, rhs[i], context)
@@ -465,7 +479,6 @@ func (check *Checker) initVars(lhs []*Var, orig_rhs []syntax.Expr, returnStmt sy
 			v.typ = Typ[Invalid]
 		}
 	}
-	// orig_rhs[0] was already evaluated
 }
 
 // assignVars type-checks assignments of expressions orig_rhs to variables lhs.
@@ -506,7 +519,19 @@ func (check *Checker) assignVars(lhs, orig_rhs []syntax.Expr) {
 	}
 
 	rhs, commaOk := check.multiExpr(orig_rhs[0], l == 2)
-	r = len(rhs)
+	check.assignVarsMulti(lhs, orig_rhs, rhs, commaOk)
+}
+
+// assignVarsMulti is like the multiple-expression path of assignVars,
+// but uses the already checked right-hand side operands orig_rhs[0].
+func (check *Checker) assignVarsMulti(lhs, orig_rhs []syntax.Expr, rhs []*operand, commaOk bool) {
+	l, r := len(lhs), len(rhs)
+
+	context := "assignment"
+	if l > 1 {
+		context = "multiple assignment"
+	}
+
 	if l == r {
 		for i, lhs := range lhs {
 			check.assignVar(lhs, nil, rhs[i], context)
@@ -525,11 +550,26 @@ func (check *Checker) assignVars(lhs, orig_rhs []syntax.Expr) {
 		check.assignError(orig_rhs, l, r)
 	}
 	check.useLHS(lhs...)
-	// orig_rhs[0] was already evaluated
 }
 
 func (check *Checker) shortVarDecl(pos poser, lhs, rhs []syntax.Expr) {
-	top := len(check.delayed)
+	check.shortVarDecl0(pos, lhs, rhs, false, nil, false, -1)
+}
+
+// shortVarDeclPrechecked is like shortVarDecl, but uses the already
+// checked right-hand side operands; rhs must still be the original
+// right-hand side expressions (for positions and scope ends). top is
+// the index of the first delayed action created while checking the
+// right-hand side; those actions are processed before declaring the
+// new variables, just as in shortVarDecl.
+func (check *Checker) shortVarDeclPrechecked(pos poser, lhs, rhs []syntax.Expr, rhsList []*operand, commaOk bool, top int) {
+	check.shortVarDecl0(pos, lhs, rhs, true, rhsList, commaOk, top)
+}
+
+func (check *Checker) shortVarDecl0(pos poser, lhs, rhs []syntax.Expr, prechecked bool, rhsList []*operand, commaOk bool, top int) {
+	if top < 0 {
+		top = len(check.delayed)
+	}
 	scope := check.scope
 
 	// collect lhs variables
@@ -589,7 +629,11 @@ func (check *Checker) shortVarDecl(pos poser, lhs, rhs []syntax.Expr) {
 		}
 	}
 
-	check.initVars(lhsVars, rhs, nil)
+	if prechecked {
+		check.initVarsMulti(lhsVars, rhs, rhsList, commaOk, nil)
+	} else {
+		check.initVars(lhsVars, rhs, nil)
+	}
 
 	// process function literals in rhs expressions before scope changes
 	check.processDelayed(top)

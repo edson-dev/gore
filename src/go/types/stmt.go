@@ -96,11 +96,15 @@ const (
 	// additional context information
 	finalSwitchCase
 	inTypeSwitch
+	inSimpleStmt // simple statement in a header or select clause
 )
 
 func (check *Checker) simpleStmt(s ast.Stmt) {
 	if s != nil {
-		check.stmt(0, s)
+		// GORE: propagation via a trailing blank is not permitted in
+		// the init or post clause of a header or in a select case
+		// clause; those are the positions that reach this function.
+		check.stmt(inSimpleStmt, s)
 	}
 }
 
@@ -428,7 +432,7 @@ func (check *Checker) stmt(ctxt stmtContext, s ast.Stmt) {
 	defer check.processDelayed(len(check.delayed))
 
 	// reset context for statements of inner blocks
-	inner := ctxt &^ (fallthroughOk | finalSwitchCase | inTypeSwitch)
+	inner := ctxt &^ (fallthroughOk | finalSwitchCase | inTypeSwitch | inSimpleStmt)
 
 	switch s := s.(type) {
 	case *ast.BadStmt, *ast.EmptyStmt:
@@ -515,6 +519,10 @@ func (check *Checker) stmt(ctxt stmtContext, s ast.Stmt) {
 		case token.ASSIGN, token.DEFINE:
 			if len(s.Lhs) == 0 {
 				check.error(s, InvalidSyntaxTree, "missing lhs in assignment")
+				return
+			}
+			if check.conf.Gore && len(s.Rhs) == 1 && isBlankExpr(s.Lhs[len(s.Lhs)-1]) {
+				check.goreBlankAssign(s, s.Lhs, s.Rhs[0], ctxt&inSimpleStmt != 0)
 				return
 			}
 			if s.Tok == token.DEFINE {
@@ -835,7 +843,7 @@ func (check *Checker) stmt(ctxt stmtContext, s ast.Stmt) {
 
 			check.openScope(s, "case")
 			if clause.Comm != nil {
-				check.stmt(inner, clause.Comm)
+				check.stmt(inner|inSimpleStmt, clause.Comm)
 			}
 			check.stmtList(inner, clause.Body)
 			check.closeScope()

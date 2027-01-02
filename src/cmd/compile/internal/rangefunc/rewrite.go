@@ -699,6 +699,10 @@ func (r *rewriter) inspect(n syntax.Node) bool {
 	default:
 		// Push n onto stack.
 		r.stack = append(r.stack, n)
+		switch n := n.(type) {
+		case *syntax.AssignStmt:
+			r.rewriteLowered(n.Lowered)
+		}
 		if call, ok := n.(*syntax.CallExpr); ok {
 			r.editRecover(call)
 		}
@@ -759,6 +763,37 @@ func (r *rewriter) startLoop(loop *forLoop) {
 	if r.checkFuncMisuse() {
 		// declare the state flag for this loop's body
 		loop.stateVar, loop.stateVarDecl = r.stateVar(loop.nfor.Pos())
+	}
+}
+
+// rewriteLowered rewrites the lowered form of a GORE propagation
+// statement when it occurs inside a range-over-func loop. The lowered
+// form ends with an implicit return from the enclosing function; inside
+// a loop body that return must be converted by editReturn just like an
+// explicit return statement.
+func (r *rewriter) rewriteLowered(lowered []syntax.Stmt) {
+	if len(lowered) == 0 || len(r.forStack) == 0 {
+		return
+	}
+	for _, s := range lowered {
+		ifStmt, ok := s.(*syntax.IfStmt)
+		if !ok {
+			continue
+		}
+		if ifStmt.Then != nil {
+			for i, t := range ifStmt.Then.List {
+				ifStmt.Then.List[i] = r.editStmt(t)
+			}
+		}
+		if ifStmt.Else != nil {
+			if block, ok := ifStmt.Else.(*syntax.BlockStmt); ok {
+				for i, t := range block.List {
+					block.List[i] = r.editStmt(t)
+				}
+			} else {
+				ifStmt.Else = r.editStmt(ifStmt.Else)
+			}
+		}
 	}
 }
 

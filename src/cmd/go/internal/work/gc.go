@@ -134,6 +134,14 @@ func (gcToolchain) gc(b *Builder, a *Action, export string, importcfg, embedcfg 
 	}
 
 	gcflags := str.StringList(forcedGcflags, p.Internal.Gcflags)
+	if isStdPkg(p) && goreEnabled(gcflags) {
+		// The compiler disables GORE for standard library packages
+		// via -std, but standard library external test packages do
+		// not set Standard and therefore do not receive -std. Disable
+		// the flag explicitly so standard library tests keep standard
+		// Go semantics even under -gcflags=all=-gore.
+		gcflags = append(gcflags, "-gore=false")
+	}
 	if p.Internal.FuzzInstrument {
 		gcflags = append(gcflags, fuzzInstrumentFlags()...)
 	}

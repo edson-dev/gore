@@ -1395,6 +1395,15 @@ func (w *writer) stmt1(stmt syntax.Stmt) {
 		return
 
 	case *syntax.AssignStmt:
+		if stmt.Lowered != nil {
+			// GORE propagation via a blank target was type-checked
+			// into an assignment, an error check, and an implicit
+			// return. Write them in sequence.
+			for _, s := range stmt.Lowered {
+				w.stmt1(s)
+			}
+			return
+		}
 		switch {
 		case stmt.Rhs == nil:
 			w.Code(stmtIncDec)

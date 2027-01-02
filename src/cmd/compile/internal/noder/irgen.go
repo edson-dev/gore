@@ -67,6 +67,7 @@ recheck:
 		Context:            ctxt,
 		GoVersion:          base.Flag.Lang,
 		IgnoreBranchErrors: true, // parser already checked via syntax.CheckBranches mode
+		Gore:               base.Flag.Gore && !base.Flag.Std,
 		Importer:           &importer,
 		Sizes:              types2.SizesFor("gc", buildcfg.GOARCH),
 	}

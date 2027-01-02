@@ -301,6 +301,7 @@ func TestStdTest(t *testing.T) {
 		"embedvers.go",   // tests //go:embed
 		"linkname2.go",   // go/types doesn't check validity of //go:xxx directives
 		"linkname3.go",   // go/types doesn't check validity of //go:xxx directives
+		"gore_blank.go",  // uses GORE-only forms that require -gore
 	)
 }
 

@@ -49,6 +49,8 @@ type environment struct {
 
 	// go/types only
 	exprPos token.Pos // if valid, identifiers are looked up as if at position pos (used by CheckExpr, Eval)
+
+	goreSeq int // counter for fresh hidden error variables in GORE propagation operations
 }
 
 // lookupScope looks up name in the current environment and if an object

@@ -393,6 +393,11 @@ type (
 	AssignStmt struct {
 		Op       Operator // 0 means no operation
 		Lhs, Rhs Expr     // Rhs == nil means Lhs++ (Op == Add) or Lhs-- (Op == Sub)
+		// Lowered holds the statements this assignment was type-checked
+		// into when GORE propagation via a trailing blank assignment
+		// target applies. It is set by the type checker; nil means the
+		// assignment is emitted normally.
+		Lowered []Stmt
 		simpleStmt
 	}
 
